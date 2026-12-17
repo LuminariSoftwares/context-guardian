@@ -529,7 +529,7 @@ uvx context-guardian mcp
 }
 ```
 
-**Any other client:** launch `context-guardian-mcp` as a stdio server. It speaks newline-delimited JSON-RPC 2.0 on stdin/stdout, MCP protocol versions 2025-06-18, 2025-03-26 and 2024-11-05, and logs to stderr only.
+**Any other client:** launch `context-guardian-mcp` as a stdio server. It speaks newline-delimited JSON-RPC 2.0 on stdin/stdout, MCP protocol versions 2026-07-28 (stateless: it answers `server/discover` and reads the version from each request's `_meta`) and 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05 (through `initialize`), and logs to stderr only.
 
 A [`server.json`](server.json) in the repository root describes the package (PyPI `context-guardian`, launched as `uvx context-guardian mcp`) for the official MCP Registry; the `mcp-name:` line at the top of this README is its ownership marker. [`glama.json`](glama.json) names the maintainer for Glama.
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **MCP 2026-07-28 and 2025-11-25.** `context-guardian-mcp` now answers `server/discover` and serves stateless requests that name 2026-07-28 in `_meta` (results carry `resultType`, the server's identity and, on `tools/list`, cache hints); an unknown modern version gets error -32022 with the supported list. `initialize` also accepts 2025-11-25 and offers it when the client asks for a version it does not know. Answers to 2025-06-18, 2025-03-26 and 2024-11-05 clients are unchanged. Proof: `tests/test_mcp_versions.py`.
+
 ## dsh-context-guardian 0.5.0-beta.1 / PyPI context-guardian 0.16.0 (2026-11-11)
 
 - **Idle compaction reaches the append-only chain.** With `idleCompactRatio` on and `appendOnly` on, the idle trigger in `engine.js` (`runIdle`) always called `compactNow`, so the chained `compactRegion` override was never reached and the chain was rolled up instead of appended to. A new pure planner, `cg_idle_route.js` (`planIdle` / `idleRecord`, `node cg_idle_route.js --selftest`), now decides skip, `compactNow` or the chain; `compactNow` stays the path for manual `/compact`, `context_compact`, and idle-on + appendOnly-off. The `idle-compaction` log record gains `route` and `reason`. Proof: `node tests/idle_chain_smoke.mjs` fails on the previous `main` and passes now.

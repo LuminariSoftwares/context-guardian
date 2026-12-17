@@ -37,8 +37,17 @@ import cg_recall_cli
 
 SERVER_NAME = "context-guardian"
 SERVER_VERSION = "0.16.0"  # keep equal to pyproject.toml version
-# Newest first. The client's version is echoed when supported, else ours.
-PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+# Legacy revisions open with `initialize`. Newest first: the client's version
+# is echoed when supported, else the first one here.
+PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+# Modern revisions (2026-07-28 and later) have no handshake: each request names
+# its version in `_meta`, and `server/discover` lists what is supported.
+MODERN_VERSIONS = ("2026-07-28",)
+SUPPORTED_VERSIONS = MODERN_VERSIONS + PROTOCOL_VERSIONS
+META = "io.modelcontextprotocol/"
+UNSUPPORTED_VERSION = -32022
+# tools/list and server/discover never change while the process runs.
+CACHE_TTL_MS = 3_600_000
 STATUS_TIMEOUT_SECONDS = 3.0
 MAX_SEARCH_HITS = 50
 MAX_LIST_ENTRIES = 100
@@ -652,6 +661,33 @@ def handle(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
 
     params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+    meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+    modern_version = meta.get(META + "protocolVersion")
+    server_meta = {META + "serverInfo": {"name": SERVER_NAME, "title": "Context Guardian",
+                                         "version": SERVER_VERSION}}
+
+    if method == "server/discover":
+        # MUST answer, with or without `_meta`: dual-era clients probe with it on stdio.
+        return ok({"resultType": "complete", "supportedVersions": list(SUPPORTED_VERSIONS),
+                   "capabilities": {"tools": {}}, "_meta": server_meta,
+                   "ttlMs": CACHE_TTL_MS, "cacheScope": "public"})
+    if modern_version is not None:
+        if modern_version not in MODERN_VERSIONS:
+            return {"jsonrpc": "2.0", "id": msg_id, "error": {
+                "code": UNSUPPORTED_VERSION, "message": "Unsupported protocol version",
+                "data": {"supported": list(SUPPORTED_VERSIONS), "requested": modern_version}}}
+        # A modern request is served statelessly: the same answer as legacy,
+        # plus resultType and the server's identity (and cache hints on lists).
+        if method == "tools/list":
+            return ok({"resultType": "complete", "tools": TOOLS, "_meta": server_meta,
+                       "ttlMs": CACHE_TTL_MS, "cacheScope": "public"})
+        if method in ("initialize", "ping"):
+            return err(-32601, f"Method not found: {method}")
+        reply = handle({"jsonrpc": "2.0", "id": msg_id, "method": method,
+                        "params": {k: v for k, v in params.items() if k != "_meta"}})
+        if reply is not None and "result" in reply:
+            reply["result"] = {"resultType": "complete", **reply["result"], "_meta": server_meta}
+        return reply
     if method == "initialize":
         asked = params.get("protocolVersion")
         return ok({"protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
